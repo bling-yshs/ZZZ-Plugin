@@ -67,6 +67,13 @@ jobs:
           git push origin dev
           echo "updated=true" >> "$GITHUB_OUTPUT"
 
+      # 合并步骤添加了 upstream remote，gh 会优先把它当作目标仓库，必须显式指定当前仓库
+      - name: 触发构建工作流 (Dispatch Build Workflow)
+        if: steps.merge.outputs.updated == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run build-and-sync.yml --ref dev -R "$GITHUB_REPOSITORY"
+
       - name: 发送同步失败邮件 (Send Sync Failure Email)
         if: failure()
         uses: dawidd6/action-send-mail@v23
@@ -82,15 +89,9 @@ jobs:
           body: |
             你好，
 
-            你的仓库（${{ github.repository }}）在将上游 dev 合并并推送到 Fork dev 时失败了。
+            你的仓库（${{ github.repository }}）在将上游 dev 合并并推送到 Fork dev，或触发构建工作流时失败了。
 
             请检查合并冲突、Git 权限或网络错误，处理后重新运行工作流。
 
             失败日志：
             https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
-
-      - name: 触发构建工作流 (Dispatch Build Workflow)
-        if: steps.merge.outputs.updated == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run build-and-sync.yml --ref dev
