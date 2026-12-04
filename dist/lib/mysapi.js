@@ -36,6 +36,11 @@ export default class MysZZZApi extends MysApi {
             this._device = crypto.randomUUID();
         }
     }
+    static getLtuid(cookie = '') {
+        const ck = String(cookie || '');
+        const v2Id = ck.match(/(?:^|;)\s*(?:ltuid_v2|account_id_v2)=(\d+)\s*(?=;|$)/)?.[1];
+        return v2Id || ck.match(/(?:^|;)\s*(?:ltuid|account_id|stuid)=(\d+)\s*(?=;|$)/)?.[1] || '';
+    }
     getServer() {
         const _uid = this.uid?.toString();
         if (_uid.length < 10) {
@@ -115,7 +120,7 @@ export default class MysZZZApi extends MysApi {
                 headers['x-rpc-device_name'] = `${deviceBrand} ${modelName}`;
                 headers['x-rpc-device_model'] = modelName;
                 headers['x-rpc-csm_source'] = 'myself';
-                headers['User-Agent'] = `Mozilla/5.0 (Linux; Android ${osVersion}; ${modelName} Build/${deviceDisplay}; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/111.0.5563.116 Mobile Safari/537.36 miHoYoBBS/2.73.1`;
+                headers['User-Agent'] = `Mozilla/5.0 (Linux; Android ${osVersion}; ${modelName} Build/${deviceDisplay}; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/111.0.5563.116 Mobile Safari/537.36 miHoYoBBS/2.118.1`;
             }
             catch (error) {
                 logger.error(`[ZZZ]设备信息解析失败：${error.message}`);
@@ -182,7 +187,7 @@ export default class MysZZZApi extends MysApi {
     getDS2() {
         const t = Math.round(new Date().getTime() / 1000);
         const r = randomString(6);
-        const sign = md5(`salt=WGtruoQrwczmsjLOPXzJLnaAYycsLavx&t=${t}&r=${r}`);
+        const sign = md5(`salt=7a047e46eadd8693f09513e55bdf6bd8&t=${t}&r=${r}`);
         return `${t},${r},${sign}`;
     }
     getHeaders(query = '', body = '') {
@@ -193,16 +198,16 @@ export default class MysZZZApi extends MysApi {
         const deviceInfo = _.get(deviceCfg, 'deviceInfo') ?? _.get(defDeviceCfg, 'deviceInfo');
         const deviceDisplay = deviceInfo.split('/')[3];
         const cn = {
-            app_version: '2.73.1',
-            User_Agent: `Mozilla/5.0 (Linux; Android ${osVersion}; ${modelName} Build/${deviceDisplay}; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/111.0.5563.116 Mobile Safari/537.36 miHoYoBBS/2.73.1`,
+            app_version: '2.118.1',
+            User_Agent: `Mozilla/5.0 (Linux; Android ${osVersion}; ${modelName} Build/${deviceDisplay}; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/111.0.5563.116 Mobile Safari/537.36 miHoYoBBS/2.118.1`,
             client_type: '5',
             Origin: 'https://act.mihoyo.com',
             X_Requested_With: 'com.mihoyo.hyperion',
             Referer: 'https://act.mihoyo.com/',
         };
         const os = {
-            app_version: '2.57.1',
-            User_Agent: `Mozilla/5.0 (Linux; Android ${osVersion}; ${modelName} Build/${deviceDisplay}; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/111.0.5563.116 Mobile Safari/537.36 miHoYoBBSOversea/2.57.1`,
+            app_version: '4.23.0',
+            User_Agent: `Mozilla/5.0 (Linux; Android ${osVersion}; ${modelName} Build/${deviceDisplay}; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/111.0.5563.116 Mobile Safari/537.36 miHoYoBBSOversea/4.23.0`,
             client_type: '2',
             Origin: 'https://act.hoyolab.com',
             X_Requested_With: 'com.mihoyo.hoyolab',
@@ -217,8 +222,8 @@ export default class MysZZZApi extends MysApi {
         }
         return {
             'x-rpc-app_version': client.app_version,
-            'User-Agent': client.User_Agent || 'okhttp/4.8.0',
-            'x-rpc-sys_version': '12',
+            'User-Agent': client.User_Agent || 'okhttp/4.9.3',
+            'x-rpc-sys_version': '13',
             'x-rpc-client_type': '2',
             'x-rpc-channel': 'mihoyo',
             Referer: client.Referer,
@@ -269,9 +274,7 @@ export default class MysZZZApi extends MysApi {
         if (data.deviceFp) {
             data.headers['x-rpc-device_fp'] = data.deviceFp;
         }
-        const ck = this.cookie;
-        const m = ck.match(/ltuid=(\d+);/);
-        const ltuid = m ? m[1] : null;
+        const ltuid = MysZZZApi.getLtuid(this.cookie);
         if (ltuid) {
             const _bindInfo = await redis.get(`ZZZ:DEVICE_FP:${ltuid}:BIND`);
             if (_bindInfo) {

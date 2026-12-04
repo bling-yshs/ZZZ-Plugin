@@ -1,158 +1,13 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import vm from 'node:vm'
-import ts from 'typescript'
-
-const panelSource = readFileSync(new URL('../src/apps/panel.ts', import.meta.url), 'utf8')
-const buttonSource = readFileSync(new URL('../src/lib/panelButtons.ts', import.meta.url), 'utf8')
-const commonSource = readFileSync(new URL('../src/lib/common.ts', import.meta.url), 'utf8')
-const rulePrefix = commonSource.match(/export const rulePrefix = '([^']+)'/)[1]
-const image = { type: 'image', file: 'fixture-panel.png' }
-const response = { message_id: 'fixture-message' }
-
-function character(name, isNew = false) {
-  return {
-    name_mi18n: name,
-    isNew,
-    role_icon: 'fixture-original.png',
-    async get_basic_assets() {},
-    async get_detail_assets() {}
-  }
-}
-
-// 隔离加载源码，测试不访问 QQ 和米游社。
-async function fixture(options = {}) {
-  const sent = []
-  const renders = []
-  const writes = []
-  const handlerCalls = []
-  const uidQueries = []
-  const characters = options.characters ?? [character('安比'), character('妮可')]
-  // 回归默认开启按钮；传 buttons:false 覆盖为关闭。
-  const panelConfig = { buttons: Object.hasOwn(options, 'buttons') ? options.buttons : true }
-  const settingsMock = { getConfig: () => panelConfig }
-  const event = {
-    user_id: Object.hasOwn(options, 'userId') ? options.userId : 'fixture-user',
-    group_id: options.groupId,
-    isGuild: options.isGuild,
-    at: options.at,
-    msg: options.msg ?? '#zzz面板列表',
-    bot: Object.hasOwn(options, 'bot') ? options.bot : { adapter: { id: options.adapter ?? 'QQBot' } },
-    reply: async msg => {
-      if (!msg) return false
-      sent.push(msg)
-      return response
-    },
-    runtime: { handler: null }
-  }
-  const context = vm.createContext({
-    segment: options.segment ?? {
-      button: (...rows) => ({ type: 'button', data: rows })
-    },
-    redis: {
-      async get(key) {
-        return options.cooldown && key.endsWith(':LASTTIME') ? String(Date.now()) : null
-      },
-      async set(...args) { writes.push(args) }
-    },
-    logger: { warn() {}, error() {}, mark() {} },
-    setTimeout,
-    clearTimeout
-  })
-  if (options.missingSegment) delete context.segment
-  const ContextError = vm.runInContext('Error', context)
-  const compile = source => ts.transpileModule(source, {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext }
-  }).outputText
-  const settingsModule = new vm.SyntheticModule(['default'], function () {
-    this.setExport('default', settingsMock)
-  }, { context })
-  const buttonsModule = new vm.SourceTextModule(compile(buttonSource), { context })
-  await buttonsModule.link(specifier => {
-    if (specifier === './settings.js') return settingsModule
-    throw new Error(`Unexpected button helper dependency: ${specifier}`)
-  })
-  await buttonsModule.evaluate()
-
-  class ZZZPlugin {
-    constructor(config) { this.rule = config.rule; this.e = event }
-    async getUID() {
-      if (event.at) event.user_id = event.at
-      const uid = options.uid ?? 'fixture-uid'
-      uidQueries.push(uid)
-      return uid
-    }
-    async getAPI() {
-      if (options.apiFailure) throw new ContextError('fixture API failure')
-      return { api: { uid: options.uid ?? 'fixture-uid' }, deviceFp: 'fixture-device' }
-    }
-    async getPlayerInfo() {}
-    reply(msg) { return event.reply(msg) }
-    async render(path, data, config) {
-      renders.push({ path, data, config })
-      if (options.renderFailure) return false
-      if (config?.retType === 'base64') return image
-      await event.reply(image)
-      return response
-    }
-  }
-  const dependencies = {
-    '../lib/avatar.js': {
-      mergePanel: async () => characters,
-      getPanelList: () => characters,
-      refreshPanel: async () => {
-        if (options.mysFailure) {
-          await panel.reply('fixture MYS failure')
-          return null
-        }
-        return characters
-      },
-      getPanelOrigin: (uid, name) => characters.find(item => item.name_mi18n === name) ?? characters[0],
-      updatePanelData: (...args) => writes.push(['panel-data', ...args]),
-      formatPanelData: data => data,
-      getPanelListOrigin: () => characters
-    },
-    '../model/Enka/enkaApi.js': {
-      parsePlayerInfo: data => data,
-      refreshPanelFromEnka: async () => {
-        if (options.enkaFailure) throw new ContextError('fixture Enka failure')
-        return { playerInfo: {}, panelList: characters }
-      }
-    },
-    '../lib/common.js': { rulePrefix, getCk: async () => options.hasCk ? {} : undefined },
-    '../lib/plugin.js': { ZZZPlugin },
-    '../lib/settings.js': { default: settingsMock },
-    lodash: { default: { get: (value, key, fallback) => value?.[key] ?? fallback } }
-  }
-  const modules = new Map()
-  const panelModule = new vm.SourceTextModule(compile(panelSource), { context })
-  await panelModule.link(specifier => {
-    if (specifier === '../lib/panelButtons.js') return buttonsModule
-    if (!dependencies[specifier]) throw new Error(`Unexpected dependency: ${specifier}`)
-    if (!modules.has(specifier)) {
-      const values = dependencies[specifier]
-      modules.set(specifier, new vm.SyntheticModule(Object.keys(values), function () {
-        for (const [name, value] of Object.entries(values)) this.setExport(name, value)
-      }, { context }))
-    }
-    return modules.get(specifier)
-  })
-  await panelModule.evaluate()
-  const panel = new panelModule.namespace.Panel()
-  event.runtime.handler = {
-    has: () => true,
-    async call(key, e, data) {
-      handlerCalls.push({ key, e, data })
-      return panel.getCharPanelTool(e, data)
-    }
-  }
-  return { panel, event, sent, renders, writes, handlerCalls, characters, uidQueries, buttons: buttonsModule.namespace }
-}
-
-function allButtons(message) {
-  return Array.from(message.data).flatMap(row => Array.from(row))
-}
+import {
+  allButtons,
+  character,
+  fixture,
+  image,
+  response,
+  rulePrefix
+} from './helpers/panel-fixture.mjs'
 
 const nonQQBotCases = [
   ...['QQ', 'OneBotv11', 'OneBotv12', 'Satori', 'Milky', 'WeChat', 'icqq']
@@ -174,7 +29,7 @@ for (const { label, options } of nonQQBotCases) {
     const result = await panel.getCharPanelTool(event, {
       uid: 'fixture-uid', data: characters[0], needSave: false,
       buttons: { type: 'button', data: [[{
-        text: '面板列表', input: '#zzz面板列表', send: true, permission: 'fixture-user'
+        text: '面板列表', callback: '#zzz面板列表', toCallback: true, permission: 'fixture-user'
       }]] }
     })
     assert.deepEqual(sent, [image])
@@ -184,28 +39,30 @@ for (const { label, options } of nonQQBotCases) {
   })
 }
 
-test('QQ buttons submit normal commands immediately so replies keep the incoming message ID', async () => {
+test('all QQ buttons use callbacks instead of sending chat messages', async () => {
   const { buttons, event } = await fixture()
   const helper = new buttons.PanelButtons(event)
   const messages = [helper.detail('妮可'), helper.list([character('安比')]),
     helper.list([character('安比')], true)]
   for (const message of messages) {
     for (const button of allButtons(message)) {
-      assert.equal(button.send, true)
-      assert.match(button.input, new RegExp(rulePrefix))
-      assert.equal(Object.hasOwn(button, 'callback'), false)
+      assert.equal(button.toCallback, true)
+      assert.match(button.callback, new RegExp(rulePrefix))
+      assert.equal(Object.hasOwn(button, 'input'), false)
+      assert.equal(Object.hasOwn(button, 'send'), false)
       assert.equal(button.permission, 'fixture-user')
     }
   }
 })
 
-test('guide button uses the Chinese ZZZ prefix for shared guide routing', async () => {
+test('guide callback preserves the Chinese ZZZ prefix for shared guide routing', async () => {
   const { buttons, event } = await fixture()
   const guide = allButtons(new buttons.PanelButtons(event).detail('妮可'))
     .find(button => button.text === '角色攻略')
-  assert.equal(guide.input, '#绝区零妮可攻略')
-  assert.match(guide.input, new RegExp(`${rulePrefix}\\S+攻略$`))
-  assert.equal(guide.send, true)
+  assert.equal(guide.callback, '#绝区零妮可攻略')
+  const guideRule = new RegExp(`${rulePrefix}(\\S+)攻略$`)
+  assert.equal(guide.callback.match(guideRule)?.[4], '妮可')
+  assert.equal(guide.toCallback, true)
   assert.equal(guide.permission, 'fixture-user')
 })
 
@@ -215,7 +72,7 @@ test('single-role actions are real ZZZ commands and restricted to the requesting
   assert.equal(sent.length, 1)
   assert.equal(sent[0][0], image)
   const buttons = allButtons(sent[0][1])
-  assert.deepEqual(buttons.map(button => button.input), [
+  assert.deepEqual(buttons.map(button => button.callback), [
     '#zzz面板列表', '#zzz练度统计', '#绝区零妮可攻略', '#zzz更新面板'
   ])
   assert.ok(buttons.every(button => button.permission === 'fixture-user'))
@@ -232,7 +89,7 @@ test('panel list renders once and sends image and buttons in one reply', async (
   assert.equal(renders[0].config.retType, 'base64')
   assert.equal(sent.length, 1)
   assert.equal(sent[0][0], image)
-  assert.deepEqual(allButtons(sent[0][1]).map(button => button.input), [
+  assert.deepEqual(allButtons(sent[0][1]).map(button => button.callback), [
     '#zzz更新面板', '#zzz更新展柜面板', '#zzz安比面板', '#zzz妮可面板'
   ])
 })
@@ -245,7 +102,7 @@ for (const command of ['#zzz更新面板', '#zzz更新展柜面板']) {
     })
     await panel.handleRule()
     assert.equal(sent.length, 1)
-    assert.deepEqual(allButtons(sent[0][1]).map(button => button.input), [
+    assert.deepEqual(allButtons(sent[0][1]).map(button => button.callback), [
       '#zzz面板列表', '#zzz更新展柜面板', '#zzz妮可面板', '#zzz安比面板'
     ])
   })
@@ -260,13 +117,13 @@ test('lists stay within five rows of two buttons and skip duplicate or invalid n
   assert.ok(message.data.every(row => row.length <= 2))
   const actions = allButtons(message)
   assert.equal(actions.length, 10)
-  assert.equal(new Set(actions.map(button => button.input)).size, 10)
-  assert.ok(actions.every(button => !button.input.includes('\n')))
+  assert.equal(new Set(actions.map(button => button.callback)).size, 10)
+  assert.ok(actions.every(button => !button.callback.includes('\n')))
 })
 
 test('empty character lists still offer the two existing refresh commands', async () => {
   const { buttons, event } = await fixture()
-  assert.deepEqual(allButtons(new buttons.PanelButtons(event).list([])).map(button => button.input), [
+  assert.deepEqual(allButtons(new buttons.PanelButtons(event).list([])).map(button => button.callback), [
     '#zzz更新面板', '#zzz更新展柜面板'
   ])
 })
@@ -387,9 +244,9 @@ test('clicking a previous menu uses the requesting user current selected UID aft
   await panel.handleRule()
   const menu = allButtons(sent[0][1])[0]
   assert.equal(menu.permission, event.user_id)
-  assert.equal(menu.input, '#zzz面板列表')
+  assert.equal(menu.callback, '#zzz面板列表')
   options.uid = 'second-uid'
-  event.msg = menu.input
+  event.msg = menu.callback
   await panel.handleRule()
   assert.deepEqual(uidQueries, ['first-uid', 'second-uid'])
 })
