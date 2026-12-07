@@ -539,6 +539,14 @@ const special = {
             properties[121].add += Math.trunc(value);
         }
     },
+    1601: {
+        id: 1601,
+        name: '挽昼',
+        initial_before_format: (properties) => {
+            const critDamage = properties[211].base + properties[211].add;
+            properties[201].add += critDamage * 0.35;
+        }
+    },
     1441: {
         id: 1441,
         name: '狛野真斗',
