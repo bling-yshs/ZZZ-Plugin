@@ -5,6 +5,7 @@ import { ZZZPlugin } from '../lib/plugin.js';
 import { PanelButtons, appendPanelButtons } from '../lib/panelButtons.js';
 import settings from '../lib/settings.js';
 import { getCk } from '../lib/common.js';
+import { MysError } from '../lib/error.js';
 import _ from 'lodash';
 export class Panel extends ZZZPlugin {
     constructor() {
@@ -96,24 +97,7 @@ export class Panel extends ZZZPlugin {
         const targetLabel = targets?.map(item => item.name).join('、');
         let result = null;
         if (isEnka) {
-            const data = await refreshPanelFromEnka(uid)
-                .catch(err => err);
-            if (data instanceof Error) {
-                logger.warn(`Enka服务调用失败：`, data);
-                return this.reply(`Enka服务调用失败：${data.message}`);
-            }
-            if (typeof data === 'object') {
-                await redis.set(`ZZZ:PANEL:${uid}:LASTTIME`, Date.now());
-                const { playerInfo, panelList } = data;
-                if (!panelList.length) {
-                    return this.reply('面板列表为空，请确保已于游戏中展示角色');
-                }
-                result = await mergePanel(uid, panelList);
-                await this.getPlayerInfo(playerInfo);
-            }
-            else if (typeof data === 'number') {
-                return this.reply(`Enka服务调用失败，状态码：${data}`);
-            }
+            result = await this.refreshPanelByEnka(uid);
         }
         else {
             const oriReply = this.reply.bind(this);
@@ -135,6 +119,14 @@ export class Panel extends ZZZPlugin {
             catch (err) {
                 logger.error('面板列表更新失败：', err);
                 errorMsg = (err.message || '') + errorMsg;
+                if (!targets?.length && err instanceof MysError && [10041, 5003].includes(err.code)) {
+                    this.reply = oriReply;
+                    await this.reply(`UID:${uid}米游社面板查询失败，回退到enka查询。`);
+                    result = await this.refreshPanelByEnka(uid);
+                    if (!result)
+                        return false;
+                    errorMsg = '';
+                }
             }
             this.reply = oriReply;
             if (errorMsg && !result) {
@@ -149,6 +141,30 @@ export class Panel extends ZZZPlugin {
             list: result
         };
         await this.renderPanel('panel/refresh.html', finalData, buttons.list([...newChar, ...result.filter(item => !item.isNew)], true));
+    }
+    async refreshPanelByEnka(uid) {
+        const data = await refreshPanelFromEnka(uid)
+            .catch(err => err);
+        if (data instanceof Error) {
+            logger.warn(`Enka服务调用失败：`, data);
+            await this.reply(`Enka服务调用失败：${data.message}`);
+            return null;
+        }
+        if (typeof data === 'number') {
+            await this.reply(`Enka服务调用失败，状态码：${data}`);
+            return null;
+        }
+        if (typeof data !== 'object')
+            return null;
+        await redis.set(`ZZZ:PANEL:${uid}:LASTTIME`, Date.now());
+        const { playerInfo, panelList } = data;
+        if (!panelList.length) {
+            await this.reply('面板列表为空，请确保已于游戏中展示角色');
+            return null;
+        }
+        const result = await mergePanel(uid, panelList);
+        await this.getPlayerInfo(playerInfo);
+        return result;
     }
     async getCharPanelList() {
         const buttons = new PanelButtons(this.e);
