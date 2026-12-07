@@ -629,6 +629,15 @@ const special: Record<number, {
       properties[121].add += Math.trunc(value)
     }
   },
+  1601: {
+    id: 1601,
+    name: '挽昼',
+    initial_before_format: (properties) => {
+      // 核心被动：每1%初始暴击伤害转化为0.35%初始暴击率
+      const critDamage = properties[211].base + properties[211].add
+      properties[201].add += critDamage * 0.35
+    }
+  },
   1441: {
     id: 1441,
     name: '狛野真斗',
