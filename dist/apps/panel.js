@@ -93,9 +93,11 @@ export class Panel extends ZZZPlugin {
         if (targets?.length && !hasCk) {
             return this.reply('指定角色更新需要绑定Cookie，请先绑定后重试，或使用%更新展柜面板 更新展柜角色');
         }
+        await this.addReceivedReaction();
         const isEnka = this.e.msg.includes('展柜') || !hasCk;
         const targetLabel = targets?.map(item => item.name).join('、');
         let result = null;
+        let notice = '';
         if (isEnka) {
             result = await this.refreshPanelByEnka(uid);
         }
@@ -108,7 +110,6 @@ export class Panel extends ZZZPlugin {
             };
             try {
                 const { api, deviceFp } = await this.getAPI();
-                await oriReply(targets?.length ? `正在更新${targetLabel}面板，请稍候...` : '正在更新面板列表，请稍候...');
                 await this.getPlayerInfo();
                 await redis.set(`ZZZ:PANEL:${uid}:LASTTIME`, Date.now());
                 result = await refreshPanelFunction(api, deviceFp, targets?.map(item => item.id));
@@ -121,10 +122,10 @@ export class Panel extends ZZZPlugin {
                 errorMsg = (err.message || '') + errorMsg;
                 if (!targets?.length && err instanceof MysError && [10041, 5003].includes(err.code)) {
                     this.reply = oriReply;
-                    await this.reply(`UID:${uid}米游社面板查询失败，回退到enka查询。`);
                     result = await this.refreshPanelByEnka(uid);
                     if (!result)
                         return false;
+                    notice = `UID:${uid}米游社面板查询失败，回退到enka查询。\n`;
                     errorMsg = '';
                 }
             }
@@ -140,7 +141,14 @@ export class Panel extends ZZZPlugin {
             newChar: newChar.length,
             list: result
         };
-        await this.renderPanel('panel/refresh.html', finalData, buttons.list([...newChar, ...result.filter(item => !item.isNew)], true));
+        await this.renderPanel('panel/refresh.html', finalData, buttons.list([...newChar, ...result.filter(item => !item.isNew)], true), notice);
+    }
+    async addReceivedReaction() {
+        const e = this.e;
+        if (e.adapter_name !== 'OneBotv11' || e.message_id == null)
+            return;
+        await e.bot.sendApi('set_msg_emoji_like', { message_id: e.message_id, emoji_id: '289', set: true })
+            .catch((err) => logger.warn('[ZZZ-Plugin]添加消息表情回应失败', err));
     }
     async refreshPanelByEnka(uid) {
         const data = await refreshPanelFromEnka(uid)
@@ -275,13 +283,14 @@ export class Panel extends ZZZPlugin {
         }
         return image;
     }
-    async renderPanel(renderPath, data, buttons) {
-        if (!buttons)
+    async renderPanel(renderPath, data, buttons, text) {
+        if (!buttons && !text)
             return this.render(renderPath, data);
         const image = await this.render(renderPath, data, { retType: 'base64' });
         if (!image)
             return false;
-        return this.reply(appendPanelButtons(image, buttons));
+        const msg = appendPanelButtons(image, buttons);
+        return this.reply(text ? [text, ...(Array.isArray(msg) ? msg : [msg])] : msg);
     }
     async proficiency() {
         const uid = await this.getUID();
