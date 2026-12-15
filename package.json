@@ -1,5 +1,6 @@
 {
   "name": "zzz-plugin",
+  "packageManager": "pnpm@12.29.0",
   "type": "module",
   "version": "2.5.4",
   "description": "绝区零云崽插件",

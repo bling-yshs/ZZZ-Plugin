@@ -44,12 +44,27 @@ jobs:
           git fetch --prune upstream +refs/heads/dev:refs/remotes/upstream/dev
           git pull --ff-only origin dev
 
-          before_sync="$(git rev-parse HEAD)"
+          upstream_changes=$(git diff --name-only HEAD...upstream/dev -- . ':(exclude).github')
+          if [ -z "$upstream_changes" ]; then
+            echo "上游没有 .github 以外的变更，跳过同步。"
+            exit 0
+          fi
+
+          # 暂停在提交前，保留 Fork 的整个 .github 目录
+          if ! git merge --no-ff --no-commit upstream/dev; then
+            if [ -z "$(git ls-files --unmerged)" ]; then
+              exit 1
+            fi
+            # 先清除 .github 的冲突状态，让 restore 能移除 Fork 已删除的文件
+            if [ -n "$(git ls-files --unmerged -- .github)" ]; then
+              git add -A -- .github
+            fi
+          fi
+          git restore --source=HEAD --staged --worktree -- .github
 
           # 上游仅修改 package.json 且该文件冲突时，跳过本次同步
-          if ! git merge --no-edit upstream/dev; then
-            upstream_changes=$(git diff --name-only "$(git merge-base HEAD upstream/dev)" upstream/dev)
-            conflicts=$(git diff --name-only --diff-filter=U)
+          conflicts=$(git diff --name-only --diff-filter=U)
+          if [ -n "$conflicts" ]; then
             if [ "$upstream_changes" = "package.json" ] && [ "$conflicts" = "package.json" ]; then
               git merge --abort
               echo "::notice::上游仅修改 package.json 且合并冲突，已跳过本次同步。"
@@ -58,12 +73,13 @@ jobs:
             exit 1
           fi
 
-          after_sync="$(git rev-parse HEAD)"
-          if [ "$before_sync" = "$after_sync" ]; then
+          if git diff --cached --quiet; then
+            git merge --abort
             echo "dev 已与上游同步。"
             exit 0
           fi
 
+          git commit --no-edit
           git push origin dev
           echo "updated=true" >> "$GITHUB_OUTPUT"
 
