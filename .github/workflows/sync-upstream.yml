@@ -6,93 +6,177 @@ on:
       timezone: 'Asia/Shanghai'
   workflow_dispatch:
 
+permissions:
+  actions: write
+  contents: write
+  pull-requests: write
+
 concurrency:
   group: sync-upstream-dev
   cancel-in-progress: false
 
-permissions:
-  actions: write
-  contents: write
-
 jobs:
   sync:
-    name: 🔄 同步上游 dev (Sync Upstream Dev)
+    name: 🔀 合并上游更新 (Merge Upstream Changes)
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      PR_BRANCH: sync/upstream-dev
+
     steps:
       - name: 检出 dev 分支 (Checkout Dev)
         uses: actions/checkout@v7
         with:
-          fetch-depth: 0
           ref: dev
+          fetch-depth: 0
+          persist-credentials: false
 
-      - name: 配置 Git 用户信息 (Configure Git User)
+      - name: 合并上游并检查冲突 (Merge Upstream and Check Conflicts)
+        id: merge
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email 'github-actions[bot]@users.noreply.github.com'
+          gh auth setup-git --hostname github.com --force
+          git fetch --no-tags https://github.com/ZZZure/ZZZ-Plugin.git \
+            refs/heads/dev:refs/remotes/upstream/dev
 
-      - name: 合并上游 dev 并推送 (Merge and Push Upstream Dev)
-        id: merge
-        run: |
-          set -euo pipefail
-
-          if git remote get-url upstream >/dev/null 2>&1; then
-            git remote set-url upstream https://github.com/ZZZure/ZZZ-Plugin.git
-          else
-            git remote add upstream https://github.com/ZZZure/ZZZ-Plugin.git
-          fi
-
-          git fetch --prune upstream +refs/heads/dev:refs/remotes/upstream/dev
-          git pull --ff-only origin dev
-
-          upstream_changes=$(git diff --name-only HEAD...upstream/dev -- . ':(exclude).github')
-          if [ -z "$upstream_changes" ]; then
+          upstream_changes=$(git diff --name-only HEAD...refs/remotes/upstream/dev -- . ':(exclude).github')
+          if [[ -z "$upstream_changes" ]]; then
             echo "上游没有 .github 以外的变更，跳过同步。"
             exit 0
           fi
 
-          # 暂停在提交前，保留 Fork 的整个 .github 目录
-          if ! git merge --no-ff --no-commit upstream/dev; then
-            if [ -z "$(git ls-files --unmerged)" ]; then
+          # 先处理 .github 的修改/删除冲突，再完整还原 Fork 的工作流和脚本。
+          if ! git -c merge.conflictStyle=diff3 merge --no-ff --no-commit refs/remotes/upstream/dev; then
+            if ! git rev-parse --verify -q MERGE_HEAD || [[ -z "$(git ls-files -u)" ]]; then
+              echo "::error::Git 合并失败，未找到可处理的冲突。"
               exit 1
             fi
-            # 先清除 .github 的冲突状态，让 restore 能移除 Fork 已删除的文件
-            if [ -n "$(git ls-files --unmerged -- .github)" ]; then
+            if [[ -n "$(git ls-files -u -- .github)" ]]; then
               git add -A -- .github
             fi
           fi
           git restore --source=HEAD --staged --worktree -- .github
 
-          # 上游仅修改 package.json 且该文件冲突时，跳过本次同步
           conflicts=$(git diff --name-only --diff-filter=U)
-          if [ -n "$conflicts" ]; then
-            if [ "$upstream_changes" = "package.json" ] && [ "$conflicts" = "package.json" ]; then
+          if [[ "$upstream_changes" == 'package.json' && "$conflicts" == 'package.json' ]]; then
+            git merge --abort
+            echo "::notice::上游仅修改 package.json 且合并冲突，已跳过本次同步。"
+            exit 0
+          fi
+          if [[ -z "$conflicts" ]]; then
+            if git diff --cached --quiet; then
               git merge --abort
-              echo "::notice::上游仅修改 package.json 且合并冲突，已跳过本次同步。"
+              echo "dev 已与上游同步。"
               exit 0
             fi
-            exit 1
-          fi
-
-          if git diff --cached --quiet; then
-            git merge --abort
-            echo "dev 已与上游同步。"
+            git commit --no-edit
+            git push origin HEAD:refs/heads/dev
+            echo "updated=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          git commit --no-edit
-          git push origin dev
-          echo "updated=true" >> "$GITHUB_OUTPUT"
+          previous=$(git rev-parse -q --verify "refs/remotes/origin/$PR_BRANCH" || true)
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&base=dev&head=$GITHUB_REPOSITORY_OWNER:$PR_BRANCH" | jq -r '.[0].number // empty')
+          if [[ -n "$previous" ]]; then
+            if [[ -n "$pr" && "$(git show -s --format=%P "$previous")" == "$(git rev-parse HEAD) $(git rev-parse MERGE_HEAD)" ]]; then
+              echo "本次冲突已有待审核的 [PR #$pr]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/pull/$pr)。" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if [[ "$(git show -s --format=%ae "$previous")" != 'github-actions[bot]@users.noreply.github.com' ||
+                  "$(git show -s --format=%s "$previous")" != 'merge: 同步上游 dev 至 '* ]]; then
+              echo "::error::同步分支存在人工提交，已暂停更新。"
+              exit 1
+            fi
+          fi
 
-      # 合并步骤添加了 upstream remote，gh 会优先把它当作目标仓库，必须显式指定当前仓库
+          # 使用合并前 Fork 中的脚本，避免执行上游带入的代码。
+          git show HEAD:.github/scripts/resolve-conflicts.mjs > "$RUNNER_TEMP/resolve-conflicts.mjs"
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+          echo "pr=$pr" >> "$GITHUB_OUTPUT"
+          echo "conflicts=true" >> "$GITHUB_OUTPUT"
+
+      # 仅直接推送 dev 时需要手动触发构建。人工合并 PR 会触发 dev 的 push 工作流。
       - name: 触发构建工作流 (Dispatch Build Workflow)
         if: steps.merge.outputs.updated == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run build-and-sync.yml --ref dev -R "$GITHUB_REPOSITORY"
 
-      - name: 发送同步失败邮件 (Send Sync Failure Email)
+      - name: 准备 TypeScript 语法检查环境 (Setup Node.js for TypeScript Syntax Checks)
+        if: steps.merge.outputs.conflicts == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: 下载并校验 Pi Agent (Download and Verify Pi Agent)
+        if: steps.merge.outputs.conflicts == 'true'
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 -o pi.tar.gz \
+            https://github.com/earendil-works/pi/releases/download/v0.85.1/pi-linux-x64.tar.gz
+          echo '494e498f47d74d21f40b3386f6a5e921a3d49531a169cab55bbdaca0ea1fe25a  pi.tar.gz' | sha256sum -c -
+          tar -xzf pi.tar.gz
+
+      - name: 使用 Pi 处理并复核冲突 (Resolve and Review Conflicts with Pi)
+        if: steps.merge.outputs.conflicts == 'true'
+        timeout-minutes: 15
+        env:
+          PI_BASE_URL: ${{ secrets.PI_BASE_URL }}
+          PI_MODEL_ID: ${{ secrets.PI_MODEL_ID }}
+          PI_API_KEY: ${{ secrets.PI_API_KEY }}
+          PI_CODING_AGENT_DIR: ${{ runner.temp }}/pi-agent
+        run: |
+          : "${PI_BASE_URL:?请配置仓库密钥 PI_BASE_URL}"
+          : "${PI_MODEL_ID:?请配置仓库密钥 PI_MODEL_ID}"
+          : "${PI_API_KEY:?请配置仓库密钥 PI_API_KEY}"
+          umask 077
+          mkdir -p "$PI_CODING_AGENT_DIR"
+          jq -n '{
+            providers: {
+              sync: {
+                baseUrl: env.PI_BASE_URL,
+                api: "openai-completions",
+                apiKey: "$PI_API_KEY",
+                models: [{id: env.PI_MODEL_ID, input: ["text"]}]
+              }
+            }
+          }' > "$PI_CODING_AGENT_DIR/models.json"
+          node "$RUNNER_TEMP/resolve-conflicts.mjs"
+
+      - name: 提交合并结果并创建或更新 PR (Commit Merge and Create or Update PR)
+        if: steps.merge.outputs.conflicts == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS: ${{ steps.merge.outputs.previous }}
+          PR_NUMBER: ${{ steps.merge.outputs.pr }}
+        run: |
+          if [[ -n "$(git ls-files -u)" ]]; then
+            echo "::error::仍有未解决的冲突。"
+            exit 1
+          fi
+          upstream=$(git rev-parse --short MERGE_HEAD)
+          title="同步上游 dev 至 $upstream（Pi 处理冲突）"
+          git commit -m "merge: $title"
+          # 仅刷新本工作流的 PR 分支，若处理期间有人推送则停止。
+          git push --force-with-lease="refs/heads/$PR_BRANCH:$PREVIOUS" origin "HEAD:refs/heads/$PR_BRANCH"
+
+          args=(--repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$RUNNER_TEMP/pr-body.md")
+          if [[ -n "$PR_NUMBER" ]]; then
+            gh pr edit "$PR_NUMBER" "${args[@]}"
+          else
+            gh pr create --base dev --head "$PR_BRANCH" "${args[@]}"
+          fi
+
+      - name: 发送同步失败通知 (Send Sync Failure Notification)
         if: failure()
-        uses: dawidd6/action-send-mail@v23
+        uses: dawidd6/action-send-mail@v24
         with:
           server_address: smtp.qq.com
           server_port: 465
@@ -103,11 +187,6 @@ jobs:
           to: 377178599@qq.com
           from: GitHub Actions 通知 <${{ secrets.MAIL_USERNAME }}>
           body: |
-            你好，
+            仓库 ${{ github.repository }} 的上游同步失败，请查看合并、Pi 冲突处理、PR 发布或构建触发步骤的日志。
 
-            你的仓库（${{ github.repository }}）在将上游 dev 合并并推送到 Fork dev，或触发构建工作流时失败了。
-
-            请检查合并冲突、Git 权限或网络错误，处理后重新运行工作流。
-
-            失败日志：
-            https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+            ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
