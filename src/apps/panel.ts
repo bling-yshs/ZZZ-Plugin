@@ -17,6 +17,7 @@ import { ZZZPlugin } from '../lib/plugin.js'
 import { PanelButtons, appendPanelButtons, type PanelButtonMessage } from '../lib/panelButtons.js'
 import settings from '../lib/settings.js'
 import { getCk } from '../lib/common.js'
+import { MysError } from '../lib/error.js'
 import _ from 'lodash'
 
 // 长图在精度 100 下输出 1440px 宽，仍跟随全局渲染精度缩放。
@@ -81,8 +82,9 @@ export class Panel extends ZZZPlugin {
   }
 
   /**
-   * 刷新面板
+   * 刷新面板，全量更新遇到米游社账号异常时改查展柜。
    * @param charNames 传入时仅更新这些角色；不传则更新全部
+   * @returns 更新成功时发送结果，失败时返回提示消息或 false
    */
   async refreshPanel(charNames?: string[]) {
     const buttons = new PanelButtons(this.e)
@@ -130,7 +132,35 @@ export class Panel extends ZZZPlugin {
     const targetLabel = targets?.map(item => item.name).join('、')
     let result: any[] | null = null
     let profile: RankProfile | undefined
-    if (isEnka) {
+    let fallback = false
+    if (!isEnka) {
+      const oriReply = this.reply.bind(this)
+      let errorMsg = ''
+      this.reply = (msg) => {
+        errorMsg += '\n' + msg
+        return Promise.resolve(null as any)
+      }
+      try {
+        const { api, deviceFp } = await this.getAPI()
+        profile = { api, deviceFp }
+        await oriReply(targets?.length ? `正在更新${targetLabel}面板，请稍候...` : '正在更新面板列表，请稍候...')
+        await this.getPlayerInfo()
+        result = await refreshPanelFunction(api, deviceFp, targets?.map(item => item.id))
+        if (targets?.length && !result) {
+          errorMsg = `未能获取角色${targetLabel}的面板数据，请确认已拥有该角色` + errorMsg
+        }
+      } catch (err: any) {
+        logger.error('面板列表更新失败：', err)
+        fallback = !targets?.length && err instanceof MysError && [10041, 5003].includes(err.code)
+        errorMsg = (err.message || '') + errorMsg
+      } finally {
+        this.reply = oriReply
+      }
+      if (!fallback && errorMsg && !result) {
+        return this.reply(`面板列表更新失败，请稍后再试或尝试%更新展柜面板：\n${errorMsg.trim()}`)
+      }
+    }
+    if (isEnka || fallback) {
       const data = await refreshPanelFromEnka(uid)
         .catch(err => err)
       if (data instanceof Error) {
@@ -153,32 +183,9 @@ export class Panel extends ZZZPlugin {
       } else if (typeof data === 'number') {
         return this.reply(`Enka服务调用失败，状态码：${data}`)
       }
-    } else {
-      const oriReply = this.reply.bind(this)
-      let errorMsg = ''
-      this.reply = (msg) => {
-        errorMsg += '\n' + msg
-        return Promise.resolve(null as any)
-      }
-      try {
-        const { api, deviceFp } = await this.getAPI()
-        profile = { api, deviceFp }
-        await oriReply(targets?.length ? `正在更新${targetLabel}面板，请稍候...` : '正在更新面板列表，请稍候...')
-        await this.getPlayerInfo()
-        result = await refreshPanelFunction(api, deviceFp, targets?.map(item => item.id))
-        if (targets?.length && !result) {
-          errorMsg = `未能获取角色${targetLabel}的面板数据，请确认已拥有该角色` + errorMsg
-        }
-      } catch (err: any) {
-        logger.error('面板列表更新失败：', err)
-        errorMsg = (err.message || '') + errorMsg
-      }
-      this.reply = oriReply
-      if (errorMsg && !result) {
-        return this.reply(`面板列表更新失败，请稍后再试或尝试%更新展柜面板：\n${errorMsg.trim()}`)
-      }
     }
     if (!result) return false
+    if (fallback) await this.reply(`UID:${uid}米游社面板查询失败，回退到enka查询。`)
     const newChar = result.filter(item => item.isNew)
     if (newChar.length) await redis.set(`ZZZ:PANEL:${uid}:LASTTIME`, Date.now())
     let gameAvatar
