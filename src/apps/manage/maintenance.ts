@@ -24,7 +24,7 @@ function defaults() {
 }
 
 export async function maintenance(this: { e: EventType }, e = this.e) {
-  if (!e.isMaster) return e.reply('仅限机器人主人操作')
+  if (!e.isMaster) return e.replyMasterDenied?.()
   const cache = /清(?:除|理)(排名|图片|日历|帮助|插件)缓存$/.exec(e.msg)?.[1] as keyof typeof caches | '插件'
   if (cache) {
     if (cache === '插件') await Promise.all(Object.values(caches).map(clear => clear()))

@@ -9,7 +9,7 @@ export async function switchGroupRank(e: EventType) {
   // @ts-expect-error
   e ||= this.e
   if (!e.isMaster) {
-    return e.reply('仅限主人设置', false, { at: true, recallMsg: getRecallMsg() })
+    return e.replyMasterDenied?.()
   }
   // 旧版“群深渊排名”等指令同样控制全部活动榜的群名单模式。
   const match = e.msg.match(groupRankPattern)
@@ -30,7 +30,7 @@ export async function resetGroupRank(e: EventType) {
     return e.reply('请在群聊中使用该命令！')
   }
 
-  if (!e.isMaster) return e.reply('仅限主人操作', false, { at: true, recallMsg: getRecallMsg() })
+  if (!e.isMaster) return e.replyMasterDenied?.()
   const group = e.group_id
   const name = e.msg.match(/(?:重置|清空)(.+)排名$/)?.[1] ?? ''
   const season = name.match(/^爬塔[Ss]([1-4])$/)?.[1]

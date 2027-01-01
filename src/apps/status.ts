@@ -49,7 +49,7 @@ export class Status extends ZZZPlugin {
   }
 
   async status() {
-    if (!this.e.isMaster) return this.reply('仅限机器人主人查看插件状态')
+    if (!this.e.isMaster) return this.e.replyMasterDenied?.()
     const [redisTime, writable, panels, snapshots, pulls, official] = await Promise.all([
       ping(), access(dataPath, constants.R_OK | constants.W_OK).then(() => true, () => false),
       files('panel'), files('panelHistory'), files('gacha'), files('gachaHistory')

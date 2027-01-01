@@ -134,7 +134,7 @@ export class Rank extends ZZZPlugin {
   }
 
   async switchGlobalRank() {
-    if (!this.e.isMaster) return this.reply('仅限机器人主人设置群排名总开关')
+    if (!this.e.isMaster) return this.e.replyMasterDenied?.()
     const enabled = /^(开启|启用)/.test(this.parseMsgPrefix())
     if (!settings.setSingleConfig('rank', 'enable', enabled)) {
       return this.reply('群排名总开关保存失败')
@@ -145,7 +145,7 @@ export class Rank extends ZZZPlugin {
   }
 
   async setPanelRankPageSize() {
-    if (!this.e.isMaster) return this.reply('仅限机器人主人设置角色排名每页条数')
+    if (!this.e.isMaster) return this.e.replyMasterDenied?.()
     const input = this.e.msg.match(panelPageSizeCommand)?.groups?.size.trim() ?? ''
     const size = Number(input)
     if (!/^\d+$/.test(input) || size < 1 || size > MAX_PANEL_RANK_PAGE_SIZE) {
@@ -160,7 +160,7 @@ export class Rank extends ZZZPlugin {
   async switchPanelRank() {
     const { group_id: group, isMaster, isPrivate } = this.e
     if (!group || isPrivate) return this.reply('请在要设置的群聊中使用该命令！')
-    if (!isMaster) return this.reply('仅限机器人主人设置本群角色排名')
+    if (!isMaster) return this.e.replyMasterDenied?.()
     const enabled = /^(开启|启用)/.test(this.parseMsgPrefix())
     await setPanelRankEnabled(group, enabled)
     if (enabled && !isRankEnabled()) return this.reply('已保存本群设置，群排名总开关开启后生效')

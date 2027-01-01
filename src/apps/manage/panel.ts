@@ -12,7 +12,7 @@ export async function uploadCharacterImg(e: EventType) {
   // @ts-expect-error
   e ||= this.e
   if (!e.isMaster) {
-    return e.reply('只有主人才能添加', false, { at: true, recallMsg: getRecallMsg() })
+    return e.replyMasterDenied?.()
   }
   const reg = /(上传|添加)(.+)(角色|面板)图$/
   const match = e.msg.match(reg)
@@ -157,7 +157,7 @@ export async function deleteCharacterImg(e: EventType) {
   // @ts-expect-error
   e ||= this.e
   if (!e.isMaster) {
-    return e.reply('只有主人才能删除', false, { at: true, recallMsg: getRecallMsg() })
+    return e.replyMasterDenied?.()
   }
   const reg = /(删除)(.+)(角色|面板)图(.+)$/
   const match = e.msg.match(reg)

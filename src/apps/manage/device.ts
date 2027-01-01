@@ -6,7 +6,7 @@ export async function setDefaultDevice(e: EventType) {
   // @ts-expect-error
   e ||= this.e
   if (!e.isMaster) {
-    return e.reply('仅限主人设置', false, { at: true, recallMsg: getRecallMsg() })
+    return e.replyMasterDenied?.()
   }
   // @ts-expect-error
   this.setContext('toSetDefaultDevice')

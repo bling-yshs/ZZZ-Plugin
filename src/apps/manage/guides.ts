@@ -8,7 +8,7 @@ export async function setDefaultGuide(e: EventType) {
   // @ts-expect-error
   e ||= this.e
   if (!e.isMaster) {
-    return e.reply('仅限主人设置', false, { at: true, recallMsg: getRecallMsg() })
+    return e.replyMasterDenied?.()
   }
   const match = /设置默认攻略(\d+|all)$/.exec(e.msg)
   if (!match) return false
@@ -41,7 +41,7 @@ export async function setMaxForwardGuide(e: EventType) {
   // @ts-expect-error
   e ||= this.e
   if (!e.isMaster) {
-    return e.reply('仅限主人设置', false, { at: true, recallMsg: getRecallMsg() })
+    return e.replyMasterDenied?.()
   }
   const match = /设置所有攻略显示个数(\d+)$/.exec(e.msg)
   if (!match) return false

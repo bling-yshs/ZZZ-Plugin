@@ -53,7 +53,7 @@ export async function enableAutoUpdatePush(e: EventType) {
   // @ts-expect-error
   e ||= this.e
   if (!e.isMaster) {
-    return e.reply('仅限主人设置', false, { at: true, recallMsg: getRecallMsg() })
+    return e.replyMasterDenied?.()
   }
   let enable = true
   if (e.msg.includes('关闭')) {
@@ -72,7 +72,7 @@ export async function setCheckUpdateCron(e: EventType) {
   // @ts-expect-error
   e ||= this.e
   if (!e.isMaster) {
-    return e.reply('仅限主人设置', false, { at: true, recallMsg: getRecallMsg() })
+    return e.replyMasterDenied?.()
   }
   const cron = e.msg.split('时间')[1]
   if (!cron) {

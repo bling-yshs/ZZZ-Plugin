@@ -195,6 +195,8 @@ export interface GroupMessageType extends GroupMessage {
 
 /** 消息事件 */
 export interface EventType extends Message {
+  /** 给缺少主人权限的指令消息添加表情回应 */
+  replyMasterDenied?: () => Promise<void>
   /** 支持扩展属性 */
   [key: string]: any
   [key: symbol]: any

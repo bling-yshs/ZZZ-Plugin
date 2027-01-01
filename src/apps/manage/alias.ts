@@ -7,7 +7,7 @@ export async function addAlias(e: EventType) {
   // @ts-expect-error
   e ||= this.e
   if (!e.isMaster) {
-    return e.reply('仅限主人设置', false, { at: true, recallMsg: getRecallMsg() })
+    return e.replyMasterDenied?.()
   }
   const match = /添加(\S+)别名(\S+)$/.exec(e.msg)
   if (!match) return false
@@ -39,7 +39,7 @@ export async function deleteAlias(e: EventType) {
   // @ts-expect-error
   e ||= this.e
   if (!e.isMaster) {
-    return e.reply('仅限主人设置', false, { at: true, recallMsg: getRecallMsg() })
+    return e.replyMasterDenied?.()
   }
   const match = /删除别名(\S+)$/.exec(e.msg)
   if (!match) return false
