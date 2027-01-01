@@ -128,6 +128,14 @@ export class Panel extends ZZZPlugin {
       logger.warn('[ZZZ-Plugin] 面板不可读', err)
       return this.reply('原面板文件不可读，已停止更新，请联系机器人主人检查')
     }
+    const { adapter_name, message_id, bot } = this.e
+    if (adapter_name === 'OneBotv11' && message_id != null && 'sendApi' in bot && typeof bot.sendApi === 'function') {
+      try {
+        await bot.sendApi('set_msg_emoji_like', { message_id, emoji_id: '289', set: true })
+      } catch (error) {
+        logger.warn('[ZZZ-Plugin] 添加消息表情回应失败', error)
+      }
+    }
     const isEnka = this.e.msg.includes('展柜') || !hasCk
     const targetLabel = targets?.map(item => item.name).join('、')
     let result: any[] | null = null
@@ -143,7 +151,6 @@ export class Panel extends ZZZPlugin {
       try {
         const { api, deviceFp } = await this.getAPI()
         profile = { api, deviceFp }
-        await oriReply(targets?.length ? `正在更新${targetLabel}面板，请稍候...` : '正在更新面板列表，请稍候...')
         await this.getPlayerInfo()
         result = await refreshPanelFunction(api, deviceFp, targets?.map(item => item.id))
         if (targets?.length && !result) {
@@ -185,7 +192,6 @@ export class Panel extends ZZZPlugin {
       }
     }
     if (!result) return false
-    if (fallback) await this.reply(`UID:${uid}米游社面板查询失败，回退到enka查询。`)
     const newChar = result.filter(item => item.isNew)
     if (newChar.length) await redis.set(`ZZZ:PANEL:${uid}:LASTTIME`, Date.now())
     let gameAvatar
@@ -200,8 +206,9 @@ export class Panel extends ZZZPlugin {
       newChar: newChar.length,
       list: result
     }
+    const notice = fallback ? `UID:${uid}米游社面板查询失败，回退到enka查询。\n` : ''
     await this.renderRoster('panel/refresh.html', finalData,
-      buttons.list([...newChar, ...result.filter(item => !item.isNew)], true))
+      buttons.list([...newChar, ...result.filter(item => !item.isNew)], true), notice)
   }
 
   async getCharPanelList() {
@@ -330,12 +337,20 @@ export class Panel extends ZZZPlugin {
     return image
   }
 
-  private async renderRoster(renderPath: string, data: any, buttons?: PanelButtonMessage) {
-    if (!buttons) return this.render(renderPath, data, rosterRender)
-    // 先取图再合并发送，避免图片和按钮分开发送。
+  /**
+   * 将面板列表与可选的回退说明、按钮合并发送。
+   * @param renderPath 列表模板路径
+   * @param data 渲染数据
+   * @param buttons 面板操作按钮
+   * @param notice 展柜回退说明
+   * @returns 消息发送结果，取图失败时返回 false
+   */
+  private async renderRoster(renderPath: string, data: any, buttons?: PanelButtonMessage, notice?: string) {
+    if (!buttons && !notice) return this.render(renderPath, data, rosterRender)
     const image = await this.render(renderPath, data, { ...rosterRender, retType: 'base64' })
     if (!image) return false
-    return this.reply(appendPanelButtons(image, buttons))
+    const message = appendPanelButtons(image, buttons)
+    return this.reply(notice ? [notice, ...(Array.isArray(message) ? message : [message])] : message)
   }
 
   async proficiency() {
