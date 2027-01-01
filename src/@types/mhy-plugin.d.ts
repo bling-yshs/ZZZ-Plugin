@@ -12,3 +12,8 @@ declare module '*mhy-plugin/api.js' {
   export const bindDevice: (userId: string, accountId: string, info: unknown) => Promise<unknown>
   export const unbindDevice: (userId: string, accountId: string) => Promise<void>
 }
+
+declare module '*mhy-plugin/dist/lib/fetch.js' {
+  const fetch: typeof globalThis.fetch
+  export default fetch
+}
