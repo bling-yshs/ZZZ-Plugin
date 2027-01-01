@@ -52,7 +52,7 @@ export class update extends plugin {
     const updateConfig = _.get(settings.getConfig('config'), 'update', {})
     const enable = _.get(updateConfig, 'autoCheck', false)
     if (!enable || !ZZZUpdate) return
-    const master = config.masterQQ.find(id => /^[1-9]\d{0,10}$/.test(String(id)))
+    const master = config.masterQQ.find((id: string | number) => /^[1-9]\d{0,10}$/.test(String(id)))
     if (!master) return
     const up = new ZZZUpdate()
     const result = await up.hasUpdate()
