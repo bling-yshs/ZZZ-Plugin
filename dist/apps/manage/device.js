@@ -3,7 +3,7 @@ import settings from '../../lib/settings.js';
 export async function setDefaultDevice(e) {
     e ||= this.e;
     if (!e.isMaster) {
-        return e.reply('仅限主人设置', false, { at: true, recallMsg: getRecallMsg() });
+        return e.replyMasterDenied?.();
     }
     this.setContext('toSetDefaultDevice');
     await e.reply('请发送默认设备信息，或者发送“取消”取消设置默认设备信息', false, { at: true, recallMsg: getRecallMsg() });

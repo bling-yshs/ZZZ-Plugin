@@ -8,7 +8,7 @@ import path from 'path';
 export async function uploadCharacterImg(e) {
     e ||= this.e;
     if (!e.isMaster) {
-        return e.reply('只有主人才能添加', false, { at: true, recallMsg: getRecallMsg() });
+        return e.replyMasterDenied?.();
     }
     const reg = /(上传|添加)(.+)(角色|面板)图$/;
     const match = e.msg.match(reg);
@@ -135,12 +135,12 @@ export async function getCharacterImages(e) {
     imageMsg.unshift(`当前页数：${page}，总页数：${Math.ceil(images.length / pageSize)}，查询指定页数请在指令后面加上页码。`);
     imageMsg.push('删除或者添加后会重新排序ID，此时若想删除，请重新获取图片列表，否则可能会删除错误的图片。');
     if (imageMsg.length)
-        await e.reply(await common.makeForwardMsg(e, imageMsg));
+        await e.reply(await common.makeForwardMsg(e, imageMsg, undefined));
 }
 export async function deleteCharacterImg(e) {
     e ||= this.e;
     if (!e.isMaster) {
-        return e.reply('只有主人才能删除', false, { at: true, recallMsg: getRecallMsg() });
+        return e.replyMasterDenied?.();
     }
     const reg = /(删除)(.+)(角色|面板)图(.+)$/;
     const match = e.msg.match(reg);
@@ -177,6 +177,6 @@ export async function deleteCharacterImg(e) {
         failed.length ? `删除失败ID为${failed.join(',')}` : '无失败ID',
         '删除后会重新排序ID，若想要再次删除，请重新获取图片列表，否则可能会删除错误的图片。'
     ];
-    return e.reply(await common.makeForwardMsg(e, msgs));
+    return e.reply(await common.makeForwardMsg(e, msgs, undefined));
 }
 //# sourceMappingURL=panel.js.map

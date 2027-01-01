@@ -5,7 +5,7 @@ export const groupRankPattern = /(?:(开启|打开|on|启用|启动)|关闭|关�
 export async function switchGroupRank(e) {
     e ||= this.e;
     if (!e.isMaster) {
-        return e.reply('仅限主人设置', false, { at: true, recallMsg: getRecallMsg() });
+        return e.replyMasterDenied?.();
     }
     const match = e.msg.match(groupRankPattern);
     if (!match)
@@ -21,7 +21,7 @@ export async function resetGroupRank(e) {
         return e.reply('请在群聊中使用该命令！');
     }
     if (!e.isMaster)
-        return e.reply('仅限主人操作', false, { at: true, recallMsg: getRecallMsg() });
+        return e.replyMasterDenied?.();
     const group = e.group_id;
     const name = e.msg.match(/(?:重置|清空)(.+)排名$/)?.[1] ?? '';
     const season = name.match(/^爬塔[Ss]([1-4])$/)?.[1];

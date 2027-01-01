@@ -13,7 +13,7 @@ function toggle(name, enabled, command) {
 }
 export async function showSettings(e = this.e) {
     if (!e.isMaster)
-        return e.reply('仅限机器人主人查看插件设置', false, { at: true, recallMsg: getRecallMsg() });
+        return e.replyMasterDenied?.();
     const config = settings.getConfig('config');
     const panel = settings.getConfig('panel');
     const gacha = settings.getConfig('gacha');
@@ -85,7 +85,7 @@ export async function showSettings(e = this.e) {
 export async function setRenderPrecision(e) {
     e ||= this.e;
     if (!e.isMaster) {
-        return e.reply('仅限主人设置', false, { at: true, recallMsg: getRecallMsg() });
+        return e.replyMasterDenied?.();
     }
     const match = /渲染精度(\d+)$/.exec(e.msg);
     if (!match)
@@ -110,7 +110,7 @@ export async function setRenderPrecision(e) {
 }
 export async function setGachaDetails(e = this.e) {
     if (!e.isMaster)
-        return e.reply('仅限主人设置', false, { at: true, recallMsg: getRecallMsg() });
+        return e.replyMasterDenied?.();
     const enable = e.msg.endsWith('开启抽卡明细补充');
     settings.setSingleConfig('gacha', 'sync_details', enable);
     return e.reply(`已${enable ? '开启' : '关闭'}国服抽卡明细补充。国际服、历史查询失败时的回退和链接导入不受影响。`);
@@ -118,7 +118,7 @@ export async function setGachaDetails(e = this.e) {
 export async function setRefreshGachaInterval(e) {
     e ||= this.e;
     if (!e.isMaster) {
-        return e.reply('仅限主人设置', false, { at: true, recallMsg: getRecallMsg() });
+        return e.replyMasterDenied?.();
     }
     const match = /刷新抽卡间隔(\d+)$/.exec(e.msg);
     if (!match)
@@ -144,7 +144,7 @@ export async function setRefreshGachaInterval(e) {
 export async function setRefreshPanelInterval(e) {
     e ||= this.e;
     if (!e.isMaster) {
-        return e.reply('仅限主人设置', false, { at: true, recallMsg: getRecallMsg() });
+        return e.replyMasterDenied?.();
     }
     const match = /刷新面板间隔(\d+)$/.exec(e.msg);
     if (!match)
@@ -168,7 +168,7 @@ export async function setRefreshPanelInterval(e) {
 export async function setRefreshCharInterval(e) {
     e ||= this.e;
     if (!e.isMaster) {
-        return e.reply('仅限主人设置', false, { at: true, recallMsg: getRecallMsg() });
+        return e.replyMasterDenied?.();
     }
     const match = /刷新角色间隔(\d+)$/.exec(e.msg);
     if (!match)
@@ -192,7 +192,7 @@ export async function setRefreshCharInterval(e) {
 export async function setPanelButtons(e) {
     e ||= this.e;
     if (!e.isMaster) {
-        return e.reply('仅限主人设置', false, { at: true, recallMsg: getRecallMsg() });
+        return e.replyMasterDenied?.();
     }
     let enable = true;
     if (e.msg.includes('关闭')) {
@@ -204,7 +204,7 @@ export async function setPanelButtons(e) {
 export async function setRecallMsg(e) {
     e ||= this.e;
     if (!e.isMaster) {
-        return e.reply('仅限主人设置', false, { at: true, recallMsg: getRecallMsg() });
+        return e.replyMasterDenied?.();
     }
     const match = /撤回时间(\d+)$/.exec(e.msg);
     if (!match)

@@ -195,18 +195,15 @@ QQ 频道及频道私信、查询他人面板、第三方工具调用以及不�
 
 ## 开发规范
 
-在插件目录使用 Node.js 22 和 pnpm 9 复现 PR 检查。测试会读取 `dist` 中的编译结果，首次运行或修改源码后请先构建。
+在插件目录使用 Node.js 22 和 pnpm 12.29.0 进行开发。测试会读取 `dist` 中的编译结果，首次运行或修改源码后请先构建。
 
 ```bash
 pnpm install --no-frozen-lockfile
 pnpm check
-pnpm lint
 pnpm build:src
 pnpm build:css
 pnpm test
 ```
-
-代码风格见 [eslint.config.mjs](./eslint.config.mjs)。可用 `pnpm lint:fix` 自动修复部分问题。
 
 ## 本地构建
 

@@ -1,9 +1,10 @@
-name: Build and Sync to main
+name: 🛠️ 构建并发布到 main (Build and Publish to main)
 
 on:
   push:
     branches:
       - dev
+  workflow_dispatch:
 
 concurrency:
   group: build-and-sync-dev
@@ -14,42 +15,43 @@ permissions:
 
 jobs:
   build-and-sync:
-    runs-on: ubuntu-latest
+    name: 📦 发布构建产物 (Publish Build Artifacts)
+    runs-on: ubuntu-24.04
     steps:
-      - name: Checkout dev
-        uses: actions/checkout@v4
+      - name: 检出目标分支 (Checkout Target Branch)
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           ref: dev
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+      - name: 配置 pnpm (Setup pnpm)
+        uses: pnpm/action-setup@v6
         with:
-          version: 9
+          version: 12.29.0
           run_install: false
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: 配置 Node.js (Setup Node.js)
+        uses: actions/setup-node@v7
         with:
           node-version: 22.18.0
 
-      - name: Install dependencies
+      - name: 安装依赖 (Install Dependencies)
         run: pnpm install --no-frozen-lockfile
 
-      - name: Build
+      - name: 构建源码 (Build Source)
         run: pnpm run build:src
 
-      - name: Build styles
+      - name: 构建样式 (Build Styles)
         run: pnpm run build:css
 
-      - name: Prepare main worktree
+      - name: 准备 main 工作树 (Prepare main Worktree)
         run: |
           git fetch origin main:main || true
           git worktree remove ../main-worktree --force || true
           git worktree add ../main-worktree main
           git -C ../main-worktree reset --hard origin/main
 
-      - name: Sync artifacts to main
+      - name: 同步构建产物到 main (Sync Artifacts to main)
         run: |
           rsync -a --delete --quiet \
             --exclude='.git' \
@@ -58,7 +60,7 @@ jobs:
             ./ ../main-worktree/
           rm -rf ../main-worktree/src
 
-      - name: Commit and push to main
+      - name: 提交并推送到 main (Commit and Push to main)
         run: |
           DEV_ROOT="$GITHUB_WORKSPACE"
           MAIN_ROOT="$DEV_ROOT/../main-worktree"
@@ -110,6 +112,6 @@ jobs:
           git -C "$MAIN_ROOT" commit -m "${COMMIT_MSG}"
           git -C "$MAIN_ROOT" push --force-with-lease origin HEAD:main
 
-      - name: Cleanup
+      - name: 清理工作树 (Clean Up Worktree)
         if: always()
         run: git worktree remove ../main-worktree --force || true

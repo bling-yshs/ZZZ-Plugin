@@ -1,6 +1,6 @@
 import { Enka2Mys } from './formater.js';
 import settings from '../../lib/settings.js';
-import fetch from 'node-fetch';
+import fetch from '../../../../mhy-plugin/dist/lib/fetch.js';
 export function getGameRoles(uid, region = false) {
     const _uid = String(uid);
     switch (_uid.slice(0, -8)) {

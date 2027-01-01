@@ -44,7 +44,7 @@ export class update extends plugin {
         const enable = _.get(updateConfig, 'autoCheck', false);
         if (!enable || !ZZZUpdate)
             return;
-        const master = config.masterQQ.find(id => /^[1-9]\d{0,10}$/.test(String(id)));
+        const master = config.masterQQ.find((id) => /^[1-9]\d{0,10}$/.test(String(id)));
         if (!master)
             return;
         const up = new ZZZUpdate();

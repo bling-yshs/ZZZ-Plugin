@@ -49,7 +49,7 @@ export function hasUpdate(e = this.e) {
 export async function enableAutoUpdatePush(e) {
     e ||= this.e;
     if (!e.isMaster) {
-        return e.reply('仅限主人设置', false, { at: true, recallMsg: getRecallMsg() });
+        return e.replyMasterDenied?.();
     }
     let enable = true;
     if (e.msg.includes('关闭')) {
@@ -61,7 +61,7 @@ export async function enableAutoUpdatePush(e) {
 export async function setCheckUpdateCron(e) {
     e ||= this.e;
     if (!e.isMaster) {
-        return e.reply('仅限主人设置', false, { at: true, recallMsg: getRecallMsg() });
+        return e.replyMasterDenied?.();
     }
     const cron = e.msg.split('时间')[1];
     if (!cron) {

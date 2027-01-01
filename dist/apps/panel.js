@@ -7,6 +7,7 @@ import { ZZZPlugin } from '../lib/plugin.js';
 import { PanelButtons, appendPanelButtons } from '../lib/panelButtons.js';
 import settings from '../lib/settings.js';
 import { getCk } from '../lib/common.js';
+import { MysError } from '../lib/error.js';
 import _ from 'lodash';
 const rosterRender = { scale: ZZZPlugin.widePageScale };
 export class Panel extends ZZZPlugin {
@@ -104,11 +105,49 @@ export class Panel extends ZZZPlugin {
             logger.warn('[ZZZ-Plugin] 面板不可读', err);
             return this.reply('原面板文件不可读，已停止更新，请联系机器人主人检查');
         }
+        const { adapter_name, message_id, bot } = this.e;
+        if (adapter_name === 'OneBotv11' && message_id != null && 'sendApi' in bot && typeof bot.sendApi === 'function') {
+            try {
+                await bot.sendApi('set_msg_emoji_like', { message_id, emoji_id: '289', set: true });
+            }
+            catch (error) {
+                logger.warn('[ZZZ-Plugin] 添加消息表情回应失败', error);
+            }
+        }
         const isEnka = this.e.msg.includes('展柜') || !hasCk;
         const targetLabel = targets?.map(item => item.name).join('、');
         let result = null;
         let profile;
-        if (isEnka) {
+        let fallback = false;
+        if (!isEnka) {
+            const oriReply = this.reply.bind(this);
+            let errorMsg = '';
+            this.reply = (msg) => {
+                errorMsg += '\n' + msg;
+                return Promise.resolve(null);
+            };
+            try {
+                const { api, deviceFp } = await this.getAPI();
+                profile = { api, deviceFp };
+                await this.getPlayerInfo();
+                result = await refreshPanelFunction(api, deviceFp, targets?.map(item => item.id));
+                if (targets?.length && !result) {
+                    errorMsg = `未能获取角色${targetLabel}的面板数据，请确认已拥有该角色` + errorMsg;
+                }
+            }
+            catch (err) {
+                logger.error('面板列表更新失败：', err);
+                fallback = !targets?.length && err instanceof MysError && [10041, 5003].includes(err.code);
+                errorMsg = (err.message || '') + errorMsg;
+            }
+            finally {
+                this.reply = oriReply;
+            }
+            if (!fallback && errorMsg && !result) {
+                return this.reply(`面板列表更新失败，请稍后再试或尝试%更新展柜面板：\n${errorMsg.trim()}`);
+            }
+        }
+        if (isEnka || fallback) {
             const data = await refreshPanelFromEnka(uid)
                 .catch(err => err);
             if (data instanceof Error) {
@@ -134,32 +173,6 @@ export class Panel extends ZZZPlugin {
                 return this.reply(`Enka服务调用失败，状态码：${data}`);
             }
         }
-        else {
-            const oriReply = this.reply.bind(this);
-            let errorMsg = '';
-            this.reply = (msg) => {
-                errorMsg += '\n' + msg;
-                return Promise.resolve(null);
-            };
-            try {
-                const { api, deviceFp } = await this.getAPI();
-                profile = { api, deviceFp };
-                await oriReply(targets?.length ? `正在更新${targetLabel}面板，请稍候...` : '正在更新面板列表，请稍候...');
-                await this.getPlayerInfo();
-                result = await refreshPanelFunction(api, deviceFp, targets?.map(item => item.id));
-                if (targets?.length && !result) {
-                    errorMsg = `未能获取角色${targetLabel}的面板数据，请确认已拥有该角色` + errorMsg;
-                }
-            }
-            catch (err) {
-                logger.error('面板列表更新失败：', err);
-                errorMsg = (err.message || '') + errorMsg;
-            }
-            this.reply = oriReply;
-            if (errorMsg && !result) {
-                return this.reply(`面板列表更新失败，请稍后再试或尝试%更新展柜面板：\n${errorMsg.trim()}`);
-            }
-        }
         if (!result)
             return false;
         const newChar = result.filter(item => item.isNew);
@@ -177,7 +190,8 @@ export class Panel extends ZZZPlugin {
             newChar: newChar.length,
             list: result
         };
-        await this.renderRoster('panel/refresh.html', finalData, buttons.list([...newChar, ...result.filter(item => !item.isNew)], true));
+        const notice = fallback ? `UID:${uid}米游社面板查询失败，回退到enka查询。\n` : '';
+        await this.renderRoster('panel/refresh.html', finalData, buttons.list([...newChar, ...result.filter(item => !item.isNew)], true), notice);
     }
     async getCharPanelList() {
         const buttons = new PanelButtons(this.e);
@@ -289,13 +303,14 @@ export class Panel extends ZZZPlugin {
         }
         return image;
     }
-    async renderRoster(renderPath, data, buttons) {
-        if (!buttons)
+    async renderRoster(renderPath, data, buttons, notice) {
+        if (!buttons && !notice)
             return this.render(renderPath, data, rosterRender);
         const image = await this.render(renderPath, data, { ...rosterRender, retType: 'base64' });
         if (!image)
             return false;
-        return this.reply(appendPanelButtons(image, buttons));
+        const message = appendPanelButtons(image, buttons);
+        return this.reply(notice ? [notice, ...(Array.isArray(message) ? message : [message])] : message);
     }
     async proficiency() {
         const uid = await this.getUID();
