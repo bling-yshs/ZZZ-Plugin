@@ -200,13 +200,10 @@ QQ 频道及频道私信、查询他人面板、第三方工具调用以及不�
 ```bash
 pnpm install --no-frozen-lockfile
 pnpm check
-pnpm lint
 pnpm build:src
 pnpm build:css
 pnpm test
 ```
-
-代码风格见 [eslint.config.mjs](./eslint.config.mjs)。可用 `pnpm lint:fix` 自动修复部分问题。
 
 ## 本地构建
 

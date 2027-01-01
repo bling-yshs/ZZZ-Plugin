@@ -15,9 +15,7 @@
     "watch:src": "nodemon -w src -e js,ts --exec pnpm run build:src",
     "watch:css": "sass resources:resources --watch --no-error-css",
     "check": "tsc --noEmit",
-    "test": "node --experimental-vm-modules --test tests/*.test.mjs",
-    "lint": "eslint \"src/**/*.ts\" \"src/**/*.js\"",
-    "lint:fix": "eslint \"src/**/*.ts\" \"src/**/*.js\" --fix"
+    "test": "node --experimental-vm-modules --test tests/*.test.mjs"
   },
   "imports": {
     "#interface": "./src/@types/interface.d.ts"
@@ -34,16 +32,11 @@
     "yaml": "^2.8.0"
   },
   "devDependencies": {
-    "@eslint/js": "^9.39.2",
     "@types/lodash": "^4.17.21",
     "@types/md5": "^2.3.6",
     "@types/node": "^25.0.10",
-    "@typescript-eslint/eslint-plugin": "^8.53.1",
-    "@typescript-eslint/parser": "^8.53.1",
     "art-template": "^4.13.2",
     "chokidar": "^4.0.3",
-    "eslint": "^9.39.2",
-    "globals": "^17.1.0",
     "icqq": "0.6.10",
     "lodash": "^4.17.21",
     "md5": "^2.3.0",
